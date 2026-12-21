@@ -7,6 +7,14 @@ Sito con mappa interattiva e quadri orari della rete, generato dal GTFS. È un u
 
 - **Elenco linee per comune** con ricerca per linea o fermata e numero di corse nel giorno scelto.
 - **Giorno**: si sceglie una data; linee, corse e partenze seguono i calendari del GTFS.
+- **Calendari**: le date di ogni calendario vengono dal GTFS: `calendar.txt` (giorni della settimana tra inizio e fine)
+  più le eccezioni di `calendar_dates.txt` (`exception_type` 1 = corse aggiunte in quella data, 2 = corse soppresse: la
+  data sparisce dal giorno scelto e il quadro orario riporta «Non si effettua: …»). Se in `calendar.txt` un calendario
+  ha i giorni tutti a 0 (o manca), vale **solo** nelle date di `calendar_dates.txt`: è il caso dei GTFS in cui ogni
+  giorno indica il calendario da usare. Un giorno il cui calendario non ha corse (es. il 25/12 col calendario festivo
+  senza corse) resta senza servizio. `CALENDARI` in testa a `build_data.py` dà solo le etichette, dal codice finale del
+  `service_id`: 10 Feriale scolastico, 11 Feriale non scolastico, 12 Feriale ridotto, 20 Sabato scolastico,
+  21 Sabato non scolastico, 30 Festivo, 42 24 e 31 dicembre (un codice non elencato prende l'etichetta dai giorni).
 - **Mappa** (sfondi Esri: stradale, topografica, grigio chiaro, satellite): percorsi della linea con frecce del
   senso di marcia, capolinea P/A, varianti di percorso evidenziabili, filtro per zone, schermo intero, stampa.
 - **Quadro orario** per calendario e direzione, con fermate principali o tutte; clic su una corsa per vederla
