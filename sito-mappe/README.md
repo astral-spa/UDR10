@@ -85,3 +85,7 @@ Il sito conta le visite con [GoatCounter](https://www.goatcounter.com/) sull'acc
 senza distinguere la linea aperta (`#linea-…`) o il giorno scelto (`?giorno=…`). Le aperture del file in locale
 (doppio clic) non vengono contate. Codice dell'account e percorso sono in testa a `build_data.py`
 (`GOATCOUNTER`, `GOATCOUNTER_PERCORSO`); con `GOATCOUNTER = ""` il contatore è spento.
+
+## Versione per cellulari
+
+Stessa pagina e stesso indirizzo: fino a 760 px di larghezza (o su telefono in orizzontale) `template.html` mostra una vista alla volta (Linee, Mappa, Orari) con la barra in basso. La condizione è scritta due volte, nel foglio di stile e in `MOB` nello script: vanno cambiate insieme.
