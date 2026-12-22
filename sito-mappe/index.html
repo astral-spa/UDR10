@@ -2398,7 +2398,7 @@ $("#giorno").addEventListener("change", e => {
   $("#sottotitolo").innerHTML = `<span>${esc(D.agenzia.nome)}</span><i> · </i><span>orario dal ${itDate(D.feed.dal)} al ${itDate(D.feed.al)}</span>`;
   const periodo = ORARI.length > 1 ? ` Per il giorno scelto vale l'orario in vigore dal ${itDate(D.periodo.dal)} al ${itDate(D.periodo.al)}:` : "";
   $("#piede").innerHTML = `Orario valido dal ${itDate(D.feed.dal)} al ${itDate(D.feed.al)}.${periodo} ${LINEE.length} linee, ` +
-    `${LINEE.reduce((n, l) => n + l.tab.reduce((m, t) => m + t.corse.length, 0), 0)} corse, ${stopUse.filter(u => u.length).length} fermate servite. ` +
+    `${LINEE.reduce((n, l) => n + new Set(l.tab.flatMap(t => t.corse.map(c => c.id))).size, 0)} corse, ${stopUse.filter(u => u.length).length} fermate servite. ` +
     `Informazioni: ${esc(D.agenzia.nome)}${D.agenzia.tel ? `, telefono <span style="user-select:all">${esc(D.agenzia.tel)}</span>` : ""}` +
     (D.agenzia.url ? `, <a href="${esc(D.agenzia.url)}" target="_blank" rel="noopener">${esc(D.agenzia.url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>` : "") +
     `. Mappe © Esri e fornitori. <button type="button" class="linkbtn" id="apriPrivacy">Privacy e cookie</button>`;

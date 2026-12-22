@@ -72,6 +72,10 @@ CALENDARI = {
     "30": "Festivo",
     "42": "24 e 31 dicembre",
 }
+# se per una linea nello stesso giorno valgono più service_id, le loro corse stanno in un solo quadro (calendari_linea).
+# Etichette di questi gruppi, per codici finali dei service_id: es. ("10", "15"): "Feriale scolastico con mercato".
+# Un gruppo non elencato prende le etichette unite con «+»; i giorni restanti di un calendario, «…, altri giorni»
+ETICHETTE_GRUPPI = {}
 
 GIORNI = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
 
@@ -246,6 +250,43 @@ def deduci_direzioni(trips, st_by_trip):
             print(f"  direzione dedotta {t['direction_id']} per la corsa {t['trip_id']} (linea {t['route_id']})")
 
 
+def calendari_linea(svcs, servizi):
+    """Quadri di una linea: [(service_id del gruppo, codice del calendario)].
+
+    Se in nessun giorno valgono più service_id insieme, ogni service_id è un quadro. Altrimenti ogni gruppo di giorni
+    con gli stessi service_id attivi diventa un calendario (aggiunto a servizi) con tutte le corse di quei giorni."""
+    per_giorno = defaultdict(list)
+    for s in svcs:
+        for g in servizi[s]["date"]:
+            per_giorno[g].append(s)
+    if all(len(ss) == 1 for ss in per_giorno.values()):
+        return [((s,), s) for s in svcs]
+    gruppi = defaultdict(list)
+    for g in sorted(per_giorno):
+        gruppi[tuple(per_giorno[g])].append(g)
+    out = []
+    for gruppo, ds in gruppi.items():
+        if len(gruppo) == 1 and ds == servizi[gruppo[0]]["date"]:
+            out.append((gruppo, gruppo[0]))
+            continue
+        label = ETICHETTE_GRUPPI.get(tuple(s.rsplit("_", 1)[-1] for s in gruppo)) or (
+            " + ".join(servizi[s]["label"] for s in gruppo) + (", altri giorni" if len(gruppo) == 1 else ""))
+        uguale = next((s for s, v in servizi.items() if v["label"] == label and v["date"] == ds), None)
+        if uguale:
+            out.append((gruppo, uguale))
+            continue
+        cid, n = "+".join(gruppo), 2
+        while cid in servizi:
+            cid, n = "+".join(gruppo) + f"#{n}", n + 1
+        # date soppresse in tutti i calendari del gruppo: nel quadro orario "Non si effettua: …"
+        esclusi = sorted(set.intersection(*(set(servizi[s]["esclusi"]) for s in gruppo)))
+        servizi[cid] = {"label": label, "dal": ds[0], "al": ds[-1], "esclusi": [g for g in esclusi if ds[0] <= g <= ds[-1]],
+                        "date": ds, "giorni": len(ds), "solo_date": True,
+                        "scol": any(servizi[s]["scol"] for s in gruppo)}
+        out.append((gruppo, cid))
+    return out
+
+
 def build(zpath, inizio="00000000", fine="99999999"):
     """Dati del sito per un GTFS, con i calendari limitati al periodo inizio–fine (inclusi)."""
     zf = zipfile.ZipFile(zpath)
@@ -303,10 +344,6 @@ def build(zpath, inizio="00000000", fine="99999999"):
                         "date": ds, "giorni": len(ds), "solo_date": not wd,
                         "scol": "scolastic" in low and "non scolastic" not in low}
     used_svc = list(servizi)
-    labels = Counter(v["label"] for v in servizi.values())
-    for s, v in servizi.items():  # due calendari con la stessa etichetta: si distinguono col codice
-        if labels[v["label"]] > 1:
-            v["label"] += f" ({s})"
     trips = [t for t in trips if t["service_id"] in servizi]
     if not trips:
         return None
@@ -346,6 +383,18 @@ def build(zpath, inizio="00000000", fine="99999999"):
     routes = sorted(routes, key=lambda r: (area_of(r["route_short_name"]) == "Linee intercomunali",
                                           area_of(r["route_short_name"]), r["route_short_name"]))
     colors = line_colors(len(routes))
+    cal_linea = {}  # route_id -> [(service_id del gruppo, codice del calendario)]
+    for r in routes:
+        svcs = {t["service_id"] for t in trips if t["route_id"] == r["route_id"]}
+        cal_linea[r["route_id"]] = calendari_linea([s for s in used_svc if s in svcs], servizi)
+    usati = {cid for gg in cal_linea.values() for _, cid in gg}
+    # i gruppi vicino al loro primo service_id
+    used_svc = sorted((s for s in servizi if s in usati), key=lambda s: used_svc.index(re.split(r"[+#]", s)[0]))
+    servizi = {s: servizi[s] for s in used_svc}
+    labels = Counter(v["label"] for v in servizi.values())
+    for s, v in servizi.items():  # due calendari con la stessa etichetta: si distinguono col codice
+        if labels[v["label"]] > 1:
+            v["label"] += f" ({s})"
     linee = []
     for ri, r in enumerate(routes):
         rtrips = [t for t in trips if t["route_id"] == r["route_id"]]
@@ -354,7 +403,9 @@ def build(zpath, inizio="00000000", fine="99999999"):
         tabs = []
         groups = defaultdict(list)
         for t in rtrips:
-            groups[(t["service_id"], t["direction_id"] or "0")].append(t)
+            for gruppo, cid in cal_linea[r["route_id"]]:  # una corsa può stare in più calendari
+                if t["service_id"] in gruppo:
+                    groups[(cid, t["direction_id"] or "0")].append(t)
         for (svc, d), ts in sorted(groups.items(), key=lambda kv: (used_svc.index(kv[0][0]), kv[0][1])):
             tabs.append(make_tab(svc, d, ts, st_by_trip, stops, stop_idx, route_lines))
         color = (r.get("route_color") or "").strip()
@@ -486,7 +537,7 @@ def main():
     feed = {"dal": dati[0]["periodo"]["dal"], "al": dati[-1]["periodo"]["al"]}
     for d in dati:
         d["feed"] = feed
-        n = sum(len(t["corse"]) for l in d["linee"] for t in l["tab"])
+        n = sum(len({c["id"] for t in l["tab"] for c in t["corse"]}) for l in d["linee"])
         print(f"GTFS: {d.pop('file')} — in vigore dal {d['periodo']['dal']} al {d['periodo']['al']}: "
               f"{len(d['linee'])} linee, {len(d['fermate'])} fermate, {n} corse")
 
